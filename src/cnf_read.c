@@ -1766,6 +1766,153 @@ int i,
  * read_topology() through reduce_lines() and make_topology():*/
 static char *pass_str_to_make_topology=NULL;
 
+static char **build_generated_topology_names(
+   char **gname,
+   int n_id,
+   int *lines
+)
+{
+int i,j;
+static char tnam[MAX_STR_LEN],tmp[NUM_STR_LEN];
+char **names=get_mem(n_id,sizeof(char*));
+
+   for (j=0;j<n_id;j++){
+      s_let(gname[j],tnam);/* Base name*/
+      for(i=1;!(i>*lines);i++)/*For each reduced line we add #_:*/
+        if(lines[i]){
+           sprintf(tmp,"%d_",i);
+           s_cat(tnam,tnam,tmp);
+        }
+      names[j]=new_str(tnam);/* Store the result*/
+   }/*for (j=0;j<n_id;j++)*/
+   return names;
+}/*build_generated_topology_names*/
+
+static void free_generated_topology_names(char ***names,int n_id)
+{
+int i;
+   if(*names==NULL)return;
+   for(i=0;i<n_id;i++)
+      free_mem(&((*names)[i]));
+   free_mem(names);
+}/*free_generated_topology_names*/
+
+static int append_generated_topology_names(aTOPOL *topol,char **names,int n_id)
+{
+int i,j,exists,added=0;
+   for(i=0;i<n_id;i++){
+      exists=0;
+      for(j=0;j<topol->n_id;j++)
+         if(s_scmp(topol->id[j],names[i])==0){
+            exists=1;
+            break;
+         }
+      if(exists)continue;
+      if(
+         (topol->id=realloc(topol->id,
+             sizeof(char*)*(topol->n_id+1)))==NULL
+        )halt(NOTMEMORY,NULL);
+      topol->id[topol->n_id++]=new_str(names[i]);
+      added++;
+   }/*for(i=0;i<n_id;i++)*/
+   return added;
+}/*append_generated_topology_names*/
+
+static void fill_generated_orig(
+   pTOPOL topology,
+   struct line_struct *ilines,
+   struct line_struct *elines,
+   int *lnums
+)
+{
+int i;
+   topology->i_n=lnums[0];
+   topology->e_n=ext_lines;
+   for(i=0;!(i>lnums[0]);i++){
+      topology->i_line[i].from=ilines[i].from;
+      topology->i_line[i].to=ilines[i].to;
+   }/*for(i=0;!(i>lnums[0]);i++)*/
+   for(i=0;!(i>ext_lines);i++){
+      topology->e_line[i].from=elines[i].from;
+      topology->e_line[i].to=elines[i].to;
+   }/*for(i=0;!(i>ext_lines);i++)*/
+}/*fill_generated_orig*/
+
+static void append_generated_topology_momenta(
+   aTOPOL *topol,
+   char *l_subst,
+   char *l_dir,
+   int *lnums
+)
+{
+int i,j,old_n=topol->n_momenta;
+int add_n=gtopologies[gtop_n_generic].n_momenta;
+int new_n=old_n+add_n;
+
+   if(add_n==0)return;
+
+   if(topol->momenta==NULL)
+      topol->momenta=get_mem(new_n,sizeof(int **));
+   else if(
+      (topol->momenta=realloc(topol->momenta,sizeof(int **)*new_n))==NULL
+   )halt(NOTMEMORY,NULL);
+
+   if(topol->ext_momenta==NULL)
+      topol->ext_momenta=get_mem(new_n,sizeof(int **));
+   else if(
+      (topol->ext_momenta=realloc(topol->ext_momenta,sizeof(int **)*new_n))==NULL
+   )halt(NOTMEMORY,NULL);
+
+   for(j=0;j<add_n;j++){
+      int dst=old_n+j;
+      topol->momenta[dst]=get_mem(lnums[0]+1,sizeof(int *));
+      topol->ext_momenta[dst]=NULL;
+
+      if(gtopologies[gtop_n_generic].ext_momenta[j]!=NULL){
+         topol->ext_momenta[dst]=get_mem(ext_lines+1,sizeof(int *));
+         for(i=1;!(i>ext_lines);i++)
+            topol->ext_momenta[dst][i]=
+               new_int(gtopologies[gtop_n_generic].ext_momenta[j][i]);
+      }/*if(gtopologies[gtop_n_generic].ext_momenta[j]!=NULL)*/
+
+      for(i=1;!(i>lnums[0]);i++){
+         int k,s,*momentum;
+         topol->momenta[dst][l_subst[i]]=momentum=
+            new_int(gtopologies[gtop_n_generic].momenta[j][
+               (gtopologies[gtop_n_generic].l_subst)[lnums[i]]
+            ]);
+         s=gtopologies[gtop_n_generic].l_dir[lnums[i]]*l_dir[i];
+         for(k=1;!(k>*momentum);k++)
+            momentum[k]=s*momentum[k];
+      }/*for(i=1;!(i>lnums[0]);i++)*/
+   }/*for(j=0;j<add_n;j++)*/
+   topol->n_momenta=new_n;
+}/*append_generated_topology_momenta*/
+
+static int merge_generated_topology(
+   word top_index,
+   char **names,
+   int n_id,
+   struct line_struct *ilines,
+   struct line_struct *elines,
+   int *lnums
+)
+{
+tTOPOL orig,reduced;
+char l_subst[MAX_I_LINE], v_subst[MAX_I_LINE], l_dir[MAX_I_LINE];
+aTOPOL *topol=topologies+top_index;
+
+   if(!is_bit_set(&(topol->label),1))
+      return 1;/*A user topology is authoritative.*/
+
+   fill_generated_orig(&orig,ilines,elines,lnums);
+   reduce_topology(0,read_topol(&orig,l_subst,v_subst,l_dir),
+                   &reduced,l_subst,v_subst,l_dir);
+   if(append_generated_topology_names(topol,names,n_id)>0)
+      append_generated_topology_momenta(topol,l_subst,l_dir,lnums);
+   return 1;
+}/*merge_generated_topology*/
+
 static void make_topology(
    char **gname,/* Set of the base generic topology names*/
    int n_id,/*Number of entries in gname*/
@@ -1779,12 +1926,13 @@ static void make_topology(
                 to the original topology*/
 )
 {
-int i,j;
-static char tnam[MAX_STR_LEN],tmp[NUM_STR_LEN];
+int i;
 static tTOPOL topology, reduced_topology;
+char **names=NULL;
 
    /* Check if this topology already present:*/
    if(usertopologies_table != NULL){
+      word *top_index;
       topology.i_n=lnums[0];
       topology.e_n=ext_lines;
       for(i=0;!(i>topology.i_n);i++)
@@ -1794,17 +1942,23 @@ static tTOPOL topology, reduced_topology;
       /* We must reduce topology before looking it up in the table.
        * Note, we do not interesting in l_ and v_ substitutions and
        * directions, so we set NULL instead of them:*/
-
-      reduce_topology(0,sortinternalpartoftopology(&topology),
-                              &reduced_topology,NULL,NULL,NULL);
-      if (lookup(&reduced_topology, usertopologies_table)!=NULL)
+      {
+       char l_subst[MAX_I_LINE], v_subst[MAX_I_LINE], l_dir[MAX_I_LINE];
+       read_topol(sortinternalpartoftopology(&topology),l_subst,v_subst,l_dir);
+       reduce_topology(0,&topology,&reduced_topology,l_subst,v_subst,l_dir);
+      }/*block*/
+      if ((top_index=lookup(&reduced_topology, usertopologies_table))!=NULL){
+         names=build_generated_topology_names(gname,n_id,lines);
+         merge_generated_topology(*top_index,names,n_id,ilines,elines,lnums);
+         free_generated_topology_names(&names,n_id);
          return;/* This topology is already set --
                  * by user, or from previous reduction.
                  */
+      }/*if ((top_index=lookup(&reduced_topology, usertopologies_table))!=NULL)*/
    }/*if(usertopologies_table != NULL)*/
 
    /* Set static variables:*/
-   gtop_gname=get_mem(n_id,sizeof(char*));/*Allocate memory for pointers*/
+   gtop_gname=build_generated_topology_names(gname,n_id,lines);
    /* Allocated memory for gtop_gname itself and for every enter
     * will NOT be free: it will just passed to the generated topology.
     */
@@ -1812,19 +1966,6 @@ static tTOPOL topology, reduced_topology;
    gtop_elines=elines;gtop_lines=lines;
    gtop_lnums=lnums;
    gtop_vnums=vnums;
-   /* All identifiers are set as follows:
-    * The head is just the base name gname[i] as
-    * it is for the generic topology, and the tail is
-    * _#_#_...#_, where # are the numbers of the reduced lines:*/
-   for (j=0;j<n_id;j++){
-      s_let(gname[j],tnam);/* Base name*/
-      for(i=1;!(i>*lines);i++)/*For each reduced line we add #_:*/
-        if(lines[i]){
-           sprintf(tmp,"%d_",i);
-           s_cat(tnam,tnam,tmp);
-        }
-      gtop_gname[j]=new_str(tnam);/* Store the result*/
-   }/*for (j=0;i<n_id;j++)*/
    /*pass_str_to_make_topology is set by get_topologies_from_generic():*/
    read_topology(GETFROMGENERIC,pass_str_to_make_topology);
 }/*make_topology*/

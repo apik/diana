@@ -1190,10 +1190,10 @@ int reduce_topology(int first_changed_vertex,pTOPOL i_topology, pTOPOL r_topolog
          last_vertex=i_topology->i_line[i].to;
 
    /*Checking can topology be changed:*/
-   if (first_changed_vertex>last_vertex){
+   if (first_changed_vertex>=last_vertex){
       top_let(i_topology, r_topology);/*Copy original topology to new */
       return(0);
-   }/*if (first_changed_vertex>last_vertex)*/
+   }/*if (first_changed_vertex>=last_vertex)*/
 
    if(
        (infTop=tr_reduceTopology(i_topology,first_changed_vertex,last_vertex,1))
@@ -1581,4 +1581,3 @@ char *ptr=returnedbuf;
    free(wrkmom);
    return ptr;
 }/*check_momenta_balance*/
-
