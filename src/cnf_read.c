@@ -227,11 +227,16 @@ static char read_form_id(char *str, char *buf)
   int l=2;
   int balance=0;
   int gindex;
+  int i;
   char f_or_c=0;/*-1--functions, +1 -- commuting, 0 -- not defined yet.*/
      *buf=0;
      *ptr=0;
      if(*sc_get_token(str)=='['){
         f_or_c=1;
+        if(!is_propagator)
+           for(i=0;i<number_of_current_particle;i++)
+              if(id[id[current_id[i]].link[1]].kind==-1)
+                 f_or_c=-1;
         balance=0;
         do{
            if( (l+=(s_len(str)+1))>MAX_STR_LEN)
