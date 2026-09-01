@@ -230,8 +230,25 @@ static char read_form_id(char *str, char *buf)
   char f_or_c=0;/*-1--functions, +1 -- commuting, 0 -- not defined yet.*/
      *buf=0;
      *ptr=0;
-     do{
-        if (!set_in(*sc_get_token(str),valid_id))
+     if(*sc_get_token(str)=='['){
+        f_or_c=1;
+        balance=0;
+        do{
+           if( (l+=(s_len(str)+1))>MAX_STR_LEN)
+             halt(TOOLONGSTRING,NULL);
+           if(*str=='[')balance++;
+           else if(*str==']')balance--;
+           s_let(str,ptr);
+           while(*ptr)ptr++;
+           if(balance==0)
+              break;
+           sc_get_token(str);
+        }while(1);
+        *ptr++=1;
+        (*buf)++;
+        sc_get_token(str);
+     }else do{
+        if (!set_in(*str,valid_id))
            halt(INVALIDBEGINOFID,str);
         if(f_or_c==0){
            if(lookup(str,all_functions_table)!=NULL)

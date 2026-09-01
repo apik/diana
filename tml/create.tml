@@ -1709,22 +1709,56 @@
                       \endif
                       \export(\get(_qstr),\get(_tmp_cnt))
                       \export(q_v\get(_vcount)_out_\get(_tmp_cnt),[\get(_qstr)])
-                      \if exist "_FCv_\let(_tmp,\getverify())"then
-                         \if "\import(_FCv_\get(_tmp))"ne"\get(_type)"then
-                             \runerror(\(Wrong redirection of id )'\get(_tmp)')
-                         \endif
+                      \let(_tmp,\gettoken())
+                      \if "\get(_tmp)" eq "[" then
+                         \let(_sqdepth,1)\let(_sqdone,0)
+                         \do
+                            \let(_tmp,\gettoken())
+                            \if "\get(_tmp)" eq "[" then
+                               \inc(_sqdepth,1)
+                            \elif "\get(_tmp)" eq "]" then
+                               \let(_sqdepth,\sum(\get(_sqdepth),-1))
+                               \if "\get(_sqdepth)" eq "0" then
+                                  \let(_sqdone,1)
+                               \endif
+                            \elif "\get(_tmp)" eq "\eof()" then
+                               \runerror(\(Unexpected end of file.))
+                            \endif
+                         \while "\get(_sqdone)" ne "1" loop
                       \else
-                         \export(_FCv_\get(_tmp),\get(_type))
-                         \if "\get(_type)" ne "b" then
-                             \export(_Func_c,\sum(\import(_Func_c),1))
-                             \export(_Functions\import(_Func_c),\get(_tmp))
-                         \else
-                             \export(_Com_c,\sum(\import(_Com_c),1))
-                             \export(_Commuting\import(_Com_c),\get(_tmp))
+                         \if "\symbolpresent(\get(_tmp))" ne "false" then
+                            \runerror(\(Unexpected )'\get(_tmp)'.)
                          \endif
-
+                         \if exist "_FCv_\get(_tmp)"then
+                            \if "\import(_FCv_\get(_tmp))"ne"\get(_type)"then
+                                \runerror(\(Wrong redirection of id )'\get(_tmp)')
+                            \endif
+                         \else
+                            \export(_FCv_\get(_tmp),\get(_type))
+                            \if "\get(_type)" ne "b" then
+                                \export(_Func_c,\sum(\import(_Func_c),1))
+                                \export(_Functions\import(_Func_c),\get(_tmp))
+                            \else
+                                \export(_Com_c,\sum(\import(_Com_c),1))
+                                \export(_Commuting\import(_Com_c),\get(_tmp))
+                            \endif
+                         \endif
                       \endif
-                      \do \while"\gettoken()" ne "]" loop
+                      \let(_sqdepth,0)\let(_sqdone,0)
+                      \do
+                         \let(_tmp,\gettoken())
+                         \if "\get(_tmp)" eq "[" then
+                            \inc(_sqdepth,1)
+                         \elif "\get(_tmp)" eq "]" then
+                            \if "\get(_sqdepth)" eq "0" then
+                               \let(_sqdone,1)
+                            \else
+                               \let(_sqdepth,\sum(\get(_sqdepth),-1))
+                            \endif
+                         \elif "\get(_tmp)" eq "\eof()" then
+                            \runerror(\(Unexpected end of file.))
+                         \endif
+                      \while "\get(_sqdone)" ne "1" loop
                       \let(_st,stEND)
                    \default()
                       \runerror(Internal\( )eror)
